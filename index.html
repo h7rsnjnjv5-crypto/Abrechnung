@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Übungsleiter">
+<title>Übungsleiter-Abrechnung</title>
+<style>
+:root{--bg:#f3f4f2;--card:#fff;--tx:#1b1f1d;--mut:#667;--pri:#1f6f4a;--yes:#1f6f4a;--no:#b3392f;--bd:#d9ddd8;--chip:#e8ece7}
+@media (prefers-color-scheme:dark){:root{--bg:#121513;--card:#1c211e;--tx:#e8ece9;--mut:#9aa59f;--pri:#4fb582;--yes:#2f8f61;--no:#c9544a;--bd:#2d3430;--chip:#2a312d}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{padding:calc(12px + env(safe-area-inset-top)) 16px 10px;background:var(--pri);color:#fff}
+header h1{margin:0;font-size:18px}
+main{padding:14px 14px calc(90px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+h2{font-size:17px;margin:18px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.card.ok{color:var(--yes);font-weight:600}
+.card.warn{border-color:#d8a200;background:rgba(216,162,0,.12)}
+.t{font-weight:600;font-size:17px}
+.s{color:var(--mut);font-size:14px;margin-bottom:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+button,select,input{font:inherit}
+button{border:0;border-radius:10px;padding:12px 14px;background:var(--chip);color:var(--tx);cursor:pointer}
+button.yes{background:var(--yes);color:#fff}
+button.no{background:var(--no);color:#fff}
+button.pri{background:var(--pri);color:#fff}
+button.sm{padding:6px 10px;font-size:14px;flex:none}
+button:disabled{opacity:.45}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input,select{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx)}
+input[type=radio]{width:auto}
+.rb{display:flex;align-items:center;gap:8px;margin:6px 0;color:var(--tx);font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hist{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid var(--bd)}
+.hist:first-of-type{border-top:0}
+.chip{border-radius:999px;padding:5px 12px;font-size:14px;flex:none}
+.chip.yes{background:var(--yes);color:#fff}
+.chip.no{background:var(--no);color:#fff}
+.mut{color:var(--mut);font-size:13px}
+canvas{width:100%;height:160px;border:1px dashed var(--mut);border-radius:8px;background:#fff;touch-action:none;display:block}
+.sigprev{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px;text-align:center}
+.sigprev img{max-width:100%;max-height:90px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border-radius:0;background:transparent;padding:12px 4px;font-size:13px;color:var(--mut)}
+nav button.on{color:var(--pri);font-weight:700}
+nav .b{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--no);color:#fff;font-size:12px;margin-left:4px}
+</style>
+</head>
+<body>
+<header><h1>Übungsleiter-Abrechnung</h1></header>
+<main id="view"></main>
+<nav id="nav"></nav>
+<datalist id="kst">
+<option value="2664 00 - Reparaturen">
+<option value="2701 00 - Ausgaben Geschäftsstelle">
+<option value="2709 00 - Ausgaben Geräte für Ausbildung">
+<option value="2714 00 - Ausgaben Vereinsfahrzeug">
+<option value="2802 00 - Geschenke/Preise">
+<option value="2805 00 - Ausgaben Bücherei">
+<option value="5563 00 - Kleinanschaffungen/Inst. Boulderraum">
+<option value="5800 00 - Ausgaben Referat Wandern">
+<option value="5800 01 - Ausgaben Referat Familie">
+<option value="5800 02 - Ausgaben Referat Vorträge">
+<option value="5800 03 - Ausgaben Referat Ausbildung">
+<option value="5800 04 - Ausgaben Referat Ski">
+<option value="5800 05 - Ausgaben Referat Jugend">
+<option value="5800 06 - Ausgaben Referat Bergsteigen/Sportklettern">
+<option value="5800 07 - Ausgaben Referat MTB">
+<option value="5800 14 - Vereinsfeste">
+<option value="6800 00 - Sonstige Aufwendungen NBH">
+<option value="8320 00 - Sonstige Aufwendungen WH">
+</datalist>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+'use strict';
+/* ---------- Speicher ---------- */
+const KEY = 'ulp.v1';
+const defaults = () => ({
+  profile: { name: '', kontoinhaber: '', iban: '', bank: '', refund: true },
+  groups: [],        // Gruppen mit Wochentag/Uhrzeit
+  att: {},           // "gruppenId|YYYY-MM-DD" -> "yes" | "no"   (fehlt = offen)
+  sig: null,         // Unterschrift als PNG-DataURL
+  lastExport: {},    // (nicht mehr genutzt)
+  fileName: 'Uebungsleiterpauschale_{name}_{von}_{bis}'
+});
+let S = load();
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) return Object.assign(defaults(), s); } catch (e) {}
+  return defaults();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch (e) { alert('Speichern auf dem Gerät hat nicht geklappt (Speicher voll oder Privatmodus).'); }
+}
+
+/* ---------- Helfer ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const de = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
+const eur = n => n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
+const today = () => iso(new Date());
+const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(parse(s));
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const grp = id => S.groups.find(g => g.id === id);
+const baseName = g => g.beschr || 'Gruppe';
+const tm = t => String(t || '').replace(':', '.');
+const eventName = g => `${baseName(g)} ${WD[g.weekday]} ${tm(g.start)}-${tm(g.end)}`;
+const label = eventName;
+
+/* ---------- Termine ---------- */
+function scheduled(g) {
+  if (!validDate(g.from)) return [];
+  const out = [], end = today();
+  const d = parse(g.from);
+  while (d.getDay() !== g.weekday) d.setDate(d.getDate() + 1);
+  for (; iso(d) <= end; d.setDate(d.getDate() + 7)) out.push(iso(d));
+  return out;
+}
+function sessionsOf(g) {
+  const set = new Set(scheduled(g));
+  for (const k in S.att) { const [gid, date] = k.split('|'); if (gid === g.id) set.add(date); }
+  return [...set].sort();
+}
+const status = (g, d) => S.att[g.id + '|' + d] || 'open';
+function openItems() {
+  const out = [];
+  for (const g of S.groups) for (const d of sessionsOf(g)) if (status(g, d) === 'open') out.push({ g, d });
+  return out.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+}
+function yearSum() {
+  const y = String(new Date().getFullYear()); let s = 0;
+  for (const g of S.groups) for (const d of sessionsOf(g)) if (d.startsWith(y) && status(g, d) === 'yes') s += g.amount;
+  return s;
+}
+
+/* ---------- Ansichten ---------- */
+let tab = ['offen', 'pdf', 'gruppen', 'profil'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'offen';
+let pdfState = {};
+let delPending = null;
+
+function render() {
+  const n = openItems().length;
+  $('#nav').innerHTML = [['offen', 'Anwesenheit'], ['pdf', 'PDF'], ['gruppen', 'Gruppen'], ['profil', 'Profil']]
+    .map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${t}${k === 'offen' && n ? `<span class="b">${n}</span>` : ''}</button>`).join('');
+  document.title = n ? `(${n}) Übungsleiter-Abrechnung` : 'Übungsleiter-Abrechnung';
+  $('#view').innerHTML = { offen: vOffen, pdf: vPdf, gruppen: vGruppen, profil: vProfil }[tab]();
+  if (tab === 'profil') initSig();
+}
+
+function vOffen() {
+  if (!S.groups.length) return `<div class="card"><p>Lege zuerst unter <b>Gruppen</b> deine Gruppe mit Wochentag und Uhrzeit an.</p></div>`;
+  const items = openItems();
+  let h = '<h2>Warst du da?</h2>';
+  if (!items.length) h += '<div class="card ok">Alles eingetragen ✓</div>';
+  for (const { g, d } of items) {
+    h += `<div class="card"><div class="t">${WDS[parse(d).getDay()]} ${de(d)}${d === today() ? ' · heute' : ''}</div>
+      <div class="s">${esc(label(g))}</div>
+      <div class="row"><button class="yes" data-act="set" data-g="${g.id}" data-d="${d}" data-v="yes">✓ Da</button>
+      <button class="no" data-act="set" data-g="${g.id}" data-d="${d}" data-v="no">✗ Nicht da</button></div></div>`;
+  }
+  h += `<div class="card mut">Dieses Jahr als „da“ erfasst: <b>${eur(yearSum())}</b> (Freibetrag laut Formular derzeit 3.000,00 € pro Jahr – nur als Hinweis, die Einhaltung prüfst du selbst).</div>`;
+  h += '<h2>Bisher eingetragen</h2><div class="mut" style="margin-bottom:6px">Ändern über das Auswahlfeld rechts.</div>';
+  for (const g of S.groups) {
+    const done = sessionsOf(g).filter(d => status(g, d) !== 'open').reverse().slice(0, 25);
+    h += `<div class="card"><div class="t" style="font-size:15px">${esc(label(g))}</div>`;
+    if (!done.length) h += '<div class="mut">Noch nichts eingetragen.</div>';
+    for (const d of done) {
+      const v = status(g, d);
+      h += `<div class="hist"><span>${WDS[parse(d).getDay()]} ${de(d)}</span><select style="width:auto" data-hist="${g.id}|${d}"><option value="yes" ${v === 'yes' ? 'selected' : ''}>✓ da</option><option value="no" ${v === 'no' ? 'selected' : ''}>✗ nicht da</option><option value="open">offen (zurücksetzen)</option></select></div>`;
+    }
+    h += '</div>';
+  }
+  h += `<h2>Zusätzlichen Termin eintragen</h2><div class="card">
+    <label>Gruppe</label><select id="addG">${S.groups.map(g => `<option value="${g.id}">${esc(label(g))}</option>`).join('')}</select>
+    <label>Datum</label><input type="date" id="addD" value="${today()}">
+    <div style="margin-top:10px"><button class="pri" data-act="add" style="width:100%">Als „da“ eintragen</button></div></div>`;
+  return h;
+}
+
+function pdfSel() {
+  if (!S.groups.length) return null;
+  let g = grp(pdfState.gid) || S.groups[0];
+  if (pdfState.gid !== g.id || !pdfState.from || !pdfState.to) {
+    pdfState = { gid: g.id, from: validDate(g.from) ? g.from : today(), to: today() };
+  }
+  return g;
+}
+function pdfEntries(g) {
+  return sessionsOf(g).filter(d => d >= pdfState.from && d <= pdfState.to && status(g, d) === 'yes');
+}
+function vPdf() {
+  const g = pdfSel();
+  if (!g) return `<div class="card"><p>Lege zuerst unter <b>Gruppen</b> eine Gruppe an.</p></div>`;
+  const dates = pdfEntries(g), sum = dates.length * g.amount, P = S.profile, warn = [];
+  if (!P.name) warn.push('Unter <b>Profil</b> fehlt dein Name (Antragsteller).');
+  if (P.refund && (!P.iban || !P.kontoinhaber)) warn.push('Für die Erstattung fehlen Kontoinhaber/IBAN im <b>Profil</b>.');
+  if (!S.sig) warn.push('Es ist noch keine Unterschrift hinterlegt (<b>Profil</b>).');
+  const open = sessionsOf(g).filter(d => d >= pdfState.from && d <= pdfState.to && status(g, d) === 'open').length;
+  if (open) warn.push(`Im Zeitraum sind noch <b>${open}</b> Termine offen – sie kommen nicht ins PDF.`);
+  return `<h2>PDF erstellen</h2><div class="card">
+    <label>Gruppe</label><select data-pdf="gid">${S.groups.map(x => `<option value="${x.id}" ${x.id === g.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('')}</select>
+    <div class="two"><div><label>Von</label><input type="date" data-pdf="from" value="${pdfState.from}"></div>
+    <div><label>Bis</label><input type="date" data-pdf="to" value="${pdfState.to}"></div></div></div>
+    ${warn.map(w => `<div class="card warn">${w}</div>`).join('')}
+    <div class="card"><div class="t">${dates.length} Termine · ${eur(sum)}</div>
+      <div class="s">${dates.map(de).join(', ') || 'Im Zeitraum ist nichts als „da“ eingetragen.'}</div>
+      <label>Dateiname</label><input data-fn value="${esc(S.fileName)}" autocapitalize="off" autocorrect="off">
+      <div class="mut" style="margin:4px 0 10px">Platzhalter: {name} {gruppe} {von} {bis}<br>Wird gespeichert als: <b id="fnprev">${esc(fileNameFor(g))}</b></div>
+      <div class="row"><button class="pri" data-act="pdf" ${dates.length ? '' : 'disabled'}>PDF herunterladen</button>
+      ${navigator.canShare ? `<button data-act="share" ${dates.length ? '' : 'disabled'}>PDF teilen (z. B. WhatsApp)</button>` : ''}</div></div>`;
+}
+
+function vGruppen() {
+  let h = '<h2>Gruppen</h2>';
+  if (!S.groups.length) h += '<div class="card">Noch keine Gruppe. Lege eine an – die Felder entsprechen deiner Excel-Vorlage.</div>';
+  for (const g of S.groups) {
+    h += `<div class="card" data-gid="${g.id}">
+      <label>Kostenstelle</label><input list="kst" data-g="${g.id}" data-gf="kst" value="${esc(g.kst)}">
+      <div class="t" data-nm="${g.id}">${esc(eventName(g))}</div>
+      <label>Gruppenname (z. B. Jugendgruppe)</label><input data-g="${g.id}" data-gf="beschr" value="${esc(g.beschr)}">
+      <div class="two"><div><label>Wochentag</label><select data-g="${g.id}" data-gf="weekday">${WD.map((w, i) => `<option value="${i}" ${i === g.weekday ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
+      <div><label>Betrag pro Termin (€)</label><input inputmode="decimal" data-g="${g.id}" data-gf="amount" value="${String(g.amount).replace('.', ',')}"></div></div>
+      <div class="two"><div><label>Beginn</label><input type="time" data-g="${g.id}" data-gf="start" value="${g.start}"></div>
+      <div><label>Ende</label><input type="time" data-g="${g.id}" data-gf="end" value="${g.end}"></div></div>
+      <div class="two"><div><label>Erster Termin (ab hier zählt die App)</label><input type="date" data-g="${g.id}" data-gf="from" value="${g.from}"></div>
+      <div><label>Erinnerung um</label><input type="time" data-g="${g.id}" data-gf="remind" value="${g.remind}"></div></div>
+      <div class="row" style="margin-top:12px"><button data-act="ics" data-g="${g.id}">Erinnerung in Kalender</button>
+      <button class="no" data-act="delg" data-g="${g.id}">${delPending === g.id ? 'Wirklich löschen? (alle Einträge weg)' : 'Gruppe löschen'}</button></div></div>`;
+  }
+  h += `<button class="pri" data-act="newg" style="width:100%">+ Neue Gruppe</button>
+    <p class="mut">Ferien/Ausfälle: Einfach bei der Abfrage „Nicht da“ antippen.</p>`;
+  return h;
+}
+
+function vProfil() {
+  const P = S.profile;
+  return `<h2>Antragsteller</h2><div class="card">
+    <label>Name (Antragsteller)</label><input data-pf="name" value="${esc(P.name)}" autocomplete="name">
+    <div class="rb" style="margin-top:12px"><input type="radio" name="rf" id="rf1" data-pf="refund" value="true" ${P.refund ? 'checked' : ''}><label for="rf1" style="margin:0;color:inherit;font-size:16px">Erstattung auf Konto</label></div>
+    <div class="rb"><input type="radio" name="rf" id="rf2" data-pf="refund" value="false" ${!P.refund ? 'checked' : ''}><label for="rf2" style="margin:0;color:inherit;font-size:16px">Verzicht (Spendenbescheinigung)</label></div>
+    <label>Kontoinhaber</label><input data-pf="kontoinhaber" value="${esc(P.kontoinhaber)}">
+    <label>IBAN</label><input data-pf="iban" value="${esc(P.iban)}" autocomplete="off" autocapitalize="characters">
+    <label>Kreditinstitut</label><input data-pf="bank" value="${esc(P.bank)}"></div>
+  <h2>Unterschrift</h2><div class="card">
+    ${S.sig ? `<div class="sigprev"><img src="${S.sig}" alt="Unterschrift"></div><div style="margin:8px 0"><button class="no sm" data-act="delsig">Unterschrift löschen</button></div>` : '<div class="mut">Noch keine Unterschrift hinterlegt.</div>'}
+    <label>Mit dem Finger zeichnen</label><canvas id="sig"></canvas>
+    <div class="row" style="margin-top:8px"><button data-act="sigclear">Leeren</button><button class="pri" data-act="sigsave">Zeichnung speichern</button></div>
+    <label>Oder Bild hochladen (am besten PNG mit transparentem Hintergrund)</label><input type="file" id="sigfile" accept="image/*"></div>
+  <h2>Sicherung</h2><div class="card">
+    <p class="mut" style="margin-top:0">Alle Daten liegen nur in diesem Browser auf deinem Handy. Mach ab und zu eine Sicherung – und installiere die Seite über „Zum Home-Bildschirm“, dann löscht iOS die Daten nicht nach einer Woche Nichtbenutzung.</p>
+    <div class="row"><button data-act="export">Sicherung speichern</button><button data-act="import">Sicherung laden</button></div>
+    <input type="file" id="impfile" accept="application/json" hidden></div>`;
+}
+
+/* ---------- Aktionen ---------- */
+const act = {
+  set(b) { S.att[b.dataset.g + '|' + b.dataset.d] = b.dataset.v; save(); render(); },
+  cycle(b) {
+    const k = b.dataset.g + '|' + b.dataset.d, v = S.att[k];
+    if (v === 'yes') S.att[k] = 'no'; else delete S.att[k];
+    save(); render();
+  },
+  add() {
+    const g = $('#addG').value, d = $('#addD').value;
+    if (!g || !validDate(d)) return alert('Bitte Gruppe und Datum wählen.');
+    S.att[g + '|' + d] = 'yes'; save(); render();
+  },
+  newg() {
+    S.groups.push({ id: uid(), kst: '5800 05 - Ausgaben Referat Jugend', beschr: 'Jugendgruppe',
+      weekday: 5, start: '15:00', end: '16:00', remind: '16:15', amount: 15, from: today() });
+    save(); render();
+  },
+  delg(b) {
+    const id = b.dataset.g;
+    if (delPending !== id) { delPending = id; render(); return; }
+    delPending = null;
+    S.groups = S.groups.filter(g => g.id !== id);
+    for (const k of Object.keys(S.att)) if (k.startsWith(id + '|')) delete S.att[k];
+    delete S.lastExport[id]; save(); render();
+  },
+  ics(b) { downloadIcs(grp(b.dataset.g)); },
+  delsig() { S.sig = null; save(); render(); },
+  sigclear() { clearSig(); },
+  sigsave() { saveSig(); },
+  pdf() { makePdf(false); },
+  share() { makePdf(true); },
+  export() { download(new Blob([JSON.stringify(S)], { type: 'application/json' }), `uebungsleiter-sicherung-${today()}.json`); },
+  import() { $('#impfile').click(); }
+};
+document.addEventListener('click', e => {
+  if (delPending && !e.target.closest('[data-act="delg"]')) { delPending = null; if (tab === 'gruppen') render(); }
+  const t = e.target.closest('[data-tab]');
+  if (t) { tab = t.dataset.tab; location.hash = tab; render(); window.scrollTo(0, 0); return; }
+  const b = e.target.closest('[data-act]');
+  if (b && act[b.dataset.act]) act[b.dataset.act](b);
+});
+function groupField(t) {
+  const g = grp(t.dataset.g); if (!g) return;
+  const f = t.dataset.gf;
+  if (f === 'weekday') g[f] = parseInt(t.value, 10);
+  else if (f === 'amount') g[f] = parseFloat(t.value.replace(',', '.')) || 0;
+  else g[f] = t.value;
+  save();
+  const nm = document.querySelector(`[data-nm="${g.id}"]`); if (nm) nm.textContent = eventName(g);
+}
+document.addEventListener('input', e => {
+  if (e.target.dataset.gf) groupField(e.target);
+  else if (e.target.dataset.fn !== undefined) {
+    S.fileName = e.target.value; save();
+    const g = pdfSel(), el = $('#fnprev'); if (g && el) el.textContent = fileNameFor(g);
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.gf) groupField(t);
+  else if (t.dataset.pf) {
+    S.profile[t.dataset.pf] = t.dataset.pf === 'refund' ? t.value === 'true' : t.value.trim();
+    save();
+  } else if (t.dataset.hist) {
+    if (t.value === 'open') delete S.att[t.dataset.hist]; else S.att[t.dataset.hist] = t.value;
+    save(); render();
+  } else if (t.dataset.pdf) {
+    pdfState[t.dataset.pdf] = t.value;
+    if (t.dataset.pdf === 'gid') pdfState = { gid: t.value };
+    render();
+  } else if (t.id === 'sigfile' && t.files[0]) loadSigFile(t.files[0]);
+  else if (t.id === 'impfile' && t.files[0]) importBackup(t.files[0]);
+});
+
+/* ---------- Dateien ---------- */
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function importBackup(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d || !Array.isArray(d.groups) || typeof d.att !== 'object') throw 0;
+      if (!confirm('Aktuelle Daten durch die Sicherung ersetzen?')) return;
+      S = Object.assign(defaults(), d); save(); render();
+    } catch (e) { alert('Das ist keine gültige Sicherung.'); }
+  };
+  r.readAsText(file);
+}
+
+/* ---------- Kalender-Erinnerung (.ics) ---------- */
+function downloadIcs(g) {
+  const fold = l => l.replace(/(.{73})/g, '$1\r\n ');
+  const ics = s => String(s).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const first = parse(validDate(g.from) ? g.from : today());
+  while (first.getDay() !== g.weekday) first.setDate(first.getDate() + 1);
+  const [hh, mm] = (g.remind || g.end).split(':').map(Number);
+  const endMin = hh * 60 + mm + 15;
+  const ymd = iso(first).replace(/-/g, '');
+  const dt = (h, m) => `${ymd}T${pad(h)}${pad(m)}00`;
+  const url = location.protocol.startsWith('http') ? location.href.split('#')[0] + '#offen' : '';
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Uebungsleiter-App//DE', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:ulp-${g.id}@uebungsleiter-app`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')}`,
+    `DTSTART:${dt(hh, mm)}`, `DTEND:${dt(Math.floor(endMin / 60) % 24, endMin % 60)}`, `RRULE:FREQ=WEEKLY;BYDAY=${BYDAY[g.weekday]}`,
+    `SUMMARY:${ics(label(g) + ': Warst du da?')}`, `DESCRIPTION:${ics('Anwesenheit in der App eintragen.' + (url ? ' ' + url : ''))}`];
+  if (url) L.push(`URL:${url}`);
+  L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ics(label(g) + ': Warst du da?')}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
+  download(new Blob([L.map(fold).join('\r\n') + '\r\n'], { type: 'text/calendar' }), `erinnerung-${g.id}.ics`);
+}
+
+/* ---------- Unterschrift ---------- */
+let drawing = false, drewAny = false;
+function initSig() {
+  const c = $('#sig'); if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+  const x = c.getContext('2d');
+  x.scale(dpr, dpr); x.lineWidth = 2.6; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0b1f6b';
+  drewAny = false;
+  const pt = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.onpointerdown = e => { drawing = true; c.setPointerCapture(e.pointerId); const [a, b] = pt(e); x.beginPath(); x.moveTo(a, b); x.lineTo(a + .1, b + .1); x.stroke(); drewAny = true; };
+  c.onpointermove = e => { if (!drawing) return; const [a, b] = pt(e); x.lineTo(a, b); x.stroke(); };
+  c.onpointerup = c.onpointercancel = () => { drawing = false; };
+}
+function clearSig() { const c = $('#sig'); if (c) { c.getContext('2d').clearRect(0, 0, c.width, c.height); drewAny = false; initSig(); } }
+function trim(c) {
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+function saveSig() {
+  const c = $('#sig');
+  if (!drewAny) return alert('Bitte erst unterschreiben.');
+  const t = trim(c); if (!t) return alert('Bitte erst unterschreiben.');
+  S.sig = t.toDataURL('image/png'); save(); render();
+}
+function loadSigFile(f) {
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const k = Math.min(1, 900 / img.width), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    S.sig = (trim(c) || c).toDataURL('image/png'); save(); render();
+  };
+  img.onerror = () => alert('Das Bild konnte nicht gelesen werden.');
+  img.src = url;
+}
+
+/* ---------- PDF ---------- */
+function buildPdf(g, dates) {
+  const J = window.jspdf && window.jspdf.jsPDF;
+  if (!J) throw new Error('PDF-Bibliothek nicht geladen – beim ersten Start wird Internet benötigt.');
+  const doc = new J({ unit: 'pt', format: 'a4' });
+  const P = S.profile;
+  const GRAY = [242, 242, 242], GRAY2 = [217, 217, 217];
+  const CW = 142, XA = 0, XB = CW, XC = 2 * CW, W = 3 * CW;       // Spalten A, B, C (Excel-Layout)
+  const X0 = 85.04, Y0 = 28.35;                                    // Seitenränder wie in der Excel (links 3 cm)
+  const nData = Math.max(14, dates.length);
+
+  // Zeilen wie in der Excel-Tabelle "Jugend" (Höhen in pt)
+  const rows = [['title', 25.2], ['sub', 25.2], ['hint', 25.2], ['verein', 25.2], ['kst', 25.2], ['ant', 25.2], ['zweck', 25.2], ['gap1', 25.2], ['head', 25.2]];
+  for (let i = 0; i < nData; i++) rows.push(['d' + i, 25.2]);
+  rows.push(['total', 25.2], ['gap2', 25.2], ['opt1', 30], ['gap3', 25.2], ['opt2', 25.2],
+    ['kto', 16], ['iban', 16], ['bank', 25.2], ['date', 38], ['cap1', 16], ['gap4', 14],
+    ['chk1', 28], ['cap2', 24], ['gap5', 8], ['chk2', 28], ['cap3', 18]);
+  const top = {}, hh = {}; let acc = 0;
+  for (const [k, h] of rows) { top[k] = acc; hh[k] = h; acc += h; }
+  const s = Math.max(0.45, Math.min(1, 770 / acc));                // alles auf eine Seite skalieren
+
+  const X = v => X0 + v * s, Yp = v => Y0 + v * s;
+  const F = (font, style, size) => doc.setFont(font, style).setFontSize(size * s);
+  const T = (txt, x, y, o) => doc.text(txt, X(x), Yp(y), o);
+  const fitSize = (txt, maxW, size, min, charW) => {             // Schrift verkleinern, bis der Text passt
+    while (size > min && txt.length * charW * size > maxW) size -= 0.25;
+    return size;
+  };
+  const rect = (x, y, w, h, fill, border) => {
+    if (fill) doc.setFillColor(...fill);
+    doc.setLineWidth(0.6 * s); doc.setDrawColor(0);
+    doc.rect(X(x), Yp(y), w * s, h * s, fill && border ? 'FD' : fill ? 'F' : 'S');
+  };
+  const dashed = (x1, x2, y) => {
+    doc.setLineWidth(0.6 * s); doc.setDrawColor(0);
+    doc.setLineDashPattern([3 * s, 2 * s], 0);
+    doc.line(X(x1), Yp(y), X(x2), Yp(y));
+    doc.setLineDashPattern([], 0);
+  };
+  const checkbox = (cx, cy, on) => {
+    const a = 5.5;
+    doc.setDrawColor(0); doc.setLineWidth(1.1 * s);
+    doc.rect(X(cx - a), Yp(cy - a), 2 * a * s, 2 * a * s, 'S');
+    if (on) {   // wie das Wingdings-Zeichen "r": Kästchen mit Schatten rechts/unten
+      doc.setLineWidth(2.6 * s);
+      doc.line(X(cx + a + 1), Yp(cy - a + 1.5), X(cx + a + 1), Yp(cy + a + 1));
+      doc.line(X(cx - a + 1.5), Yp(cy + a + 1), X(cx + a + 1), Yp(cy + a + 1));
+    }
+  };
+  const mid = (k, size) => top[k] + hh[k] / 2 + size * 0.35;       // Grundlinie bei vertikal zentriert
+  const bot = (k, pad = 4) => top[k] + hh[k] - pad;               // Grundlinie bei unten ausgerichtet
+  const ev = eventName(g);
+
+  // Kopf
+  F('helvetica', 'normal', 18); T('Übungsleiterpauschale', 2, bot('title', 5));
+  rect(XC, top.title, CW, hh.title, GRAY, false);
+  F('helvetica', 'normal', 12); T('Nach § 3 Nr. 26 Einkommensteuergesetz (EStG)', 2, bot('sub', 5));
+  F('helvetica', 'normal', 8);
+  const hint = doc.splitTextToSize('Hinweis: Für die Einhaltung der maximalen Freibeträge (derzeit € 3.000,00 pro Jahr) ist der Antragsteller verantwortlich. Darüber hinausgehende Beträge sind in der Einkommensteuererklärung anzugeben.', (W - 8) * s);
+  hint.forEach((l, i) => T(l, W / 2, top.hint + hh.hint / 2 + 2.8 + (i - (hint.length - 1) / 2) * 9.6, { align: 'center' }));
+  F('helvetica', 'normal', 12); T('Deutscher Alpenverein Sektion Bamberg', 2, bot('verein', 5));
+
+  // Kostenstelle / Antragsteller / Veranstaltung
+  [['kst', 'Kostenstelle:', g.kst], ['ant', 'Antragsteller:', P.name], ['zweck', 'Veranstaltung/Zweck:', ev]].forEach(([k, lab, val]) => {
+    F('helvetica', 'normal', 12); T(lab, 2, bot(k, 5));
+    rect(XB, top[k], 2 * CW, hh[k], GRAY, false);
+    const sz = fitSize(val || '', 2 * CW - 8, 10, 6, 0.6);
+    F('courier', 'bolditalic', sz); T(val || '', XB + 3, mid(k, sz));
+    dashed(XB, XB + 2 * CW, top[k] + hh[k]);
+  });
+
+  // Tabellenkopf
+  [['Kurstag', XA], ['Beschreibung', XB], ['Betrag', XC]].forEach(([t, x]) => {
+    rect(x, top.head, CW, hh.head, null, true);
+    F('helvetica', 'normal', 12); T(t, x + CW / 2, top.head + 14, { align: 'center' });
+  });
+
+  // Datenzeilen (immer mindestens 14, wie in der Vorlage)
+  for (let i = 0; i < nData; i++) {
+    const k = 'd' + i, d = dates[i];
+    [XA, XB, XC].forEach(x => rect(x, top[k], CW, hh[k], GRAY, true));
+    if (!d) continue;
+    F('courier', 'bolditalic', 12); T(de(d), XA + CW / 2, mid(k, 12), { align: 'center' });
+    const avail = CW - 8;
+    let sz = fitSize(ev, avail, 12, 9, 0.6);
+    if (ev.length * 0.6 * sz <= avail) { F('courier', 'bolditalic', sz); T(ev, XB + 3, mid(k, sz)); }
+    else {                                                         // zwei Zeilen (Zeilenumbruch wie in der Excel)
+      F('courier', 'bolditalic', 9);
+      const ls = doc.splitTextToSize(ev, avail * s).slice(0, 2);
+      ls.forEach((l, j) => T(l, XB + 3, top[k] + hh[k] / 2 + 3 + (j - (ls.length - 1) / 2) * 10.5));
+    }
+    // Courier hat kein €-Zeichen: Zahl in Courier, € in Helvetica
+    F('helvetica', 'bold', 12); const ew = doc.getTextWidth('€') / s;
+    T('€', XC + CW - 3, mid(k, 12), { align: 'right' });
+    F('courier', 'bold', 12); T(eur(g.amount).replace(/\s*€$/, ''), XC + CW - 3 - ew - 3.5, mid(k, 12), { align: 'right' });
+  }
+
+  // Gesamtbetrag
+  F('helvetica', 'bold', 12); T('Gesamtbetrag:', XB + CW - 3, mid('total', 12), { align: 'right' });
+  rect(XC, top.total, CW, hh.total, null, true);
+  if (dates.length) T(eur(dates.length * g.amount), XC + CW - 3, mid('total', 12), { align: 'right' });
+
+  // Auswahl: Spendenbescheinigung / Erstattung
+  rect(XA, top.opt1, CW, hh.opt1, GRAY, false); checkbox(XA + CW / 2, top.opt1 + hh.opt1 / 2, !P.refund);
+  const l1 = 'Ich verzichte auf Erstattung und bitte um Ausstellung', l2 = 'einer Spendenbescheinigung.';
+  const z1 = fitSize(l1, 2 * CW - 8, 12, 8, 0.5);
+  F('helvetica', 'normal', z1);
+  T(l1, XB + 3, top.opt1 + hh.opt1 / 2 - 2); T(l2, XB + 3, top.opt1 + hh.opt1 / 2 + 11);
+  rect(XA, top.opt2, CW, hh.opt2, GRAY, false); checkbox(XA + CW / 2, top.opt2 + hh.opt2 / 2, P.refund);
+  F('helvetica', 'normal', 12); T('Ich bitte um die Erstattung auf folgendes Konto:', XB + 3, mid('opt2', 12));
+
+  // Konto
+  const iban = (P.iban || '').replace(/\s+/g, '').toUpperCase();
+  [['kto', 'Kontoinhaber:', P.refund ? P.kontoinhaber : ''], ['iban', 'IBAN:', P.refund ? iban : ''], ['bank', 'Kreditinstitur:', P.refund ? P.bank : '']].forEach(([k, lab, val]) => {
+    F('helvetica', 'normal', 10); T(lab, 2, bot(k, 4));
+    rect(XB, top[k], 2 * CW, hh[k], GRAY2, false);
+    const sz = fitSize(val || '', 2 * CW - 8, 12, 7, 0.6);
+    F('courier', 'bolditalic', sz); T(val || '', XB + 3, bot(k, 4));
+    dashed(XB, XB + 2 * CW, top[k] + hh[k]);
+  });
+
+  // erstellt + Unterschrift Antragsteller
+  F('helvetica', 'bold', 10); T('erstellt:', XA + CW - 3, bot('date', 4), { align: 'right' });
+  rect(XB, top.date, 2 * CW, hh.date, GRAY2, false);
+  F('courier', 'italic', 12); T(de(today()), XB + 6, bot('date', 4));
+  if (S.sig) {
+    const p = doc.getImageProperties(S.sig), r = p.width / p.height;
+    let ih = hh.date - 6, iw = ih * r; if (iw > 150) { iw = 150; ih = iw / r; }
+    doc.addImage(S.sig, 'PNG', X(XB + 2 * CW - iw - 10), Yp(top.date + hh.date - ih - 2), iw * s, ih * s);
+  }
+  dashed(XB, XB + 2 * CW, top.date + hh.date);
+  F('helvetica', 'italic', 10); T('(Datum, Unterschrift Antragsteller)', XB, top.cap1 + 11);
+
+  // Genehmigung / Zahlung
+  const block = (kf, kc, l1, l2) => {
+    F('helvetica', 'bold', l2 ? 9 : 10); T(l1, XA + CW - 3, hh[kf] / 2 + top[kf] - 1.5, { align: 'right' });
+    T(l2, XA + CW - 3, hh[kf] / 2 + top[kf] + 9.5, { align: 'right' });
+    rect(XB, top[kf], 2 * CW, hh[kf], GRAY2, false);
+    dashed(XB, XB + 2 * CW, top[kf] + hh[kf]);
+  };
+  block('chk1', 'cap2', 'sachlich und rechnerisch', 'geprüft und genehmigt:');
+  const c2 = '(Datum, Unterschrift Referatsleiter/Zeichnungsberechtigter)';
+  F('helvetica', 'italic', fitSize(c2, 2 * CW - 6, 10, 7, 0.5)); T(c2, XB, top.cap2 + 11);
+  block('chk2', 'cap3', 'zur Zahlung', 'angewiesen:');
+  F('helvetica', 'italic', 10); T('(Datum, Unterschrift Kompetenzträger)', XB, top.cap3 + 11);
+
+  // Fußzeile wie in der Excel
+  doc.setFont('helvetica', 'normal').setFontSize(9);
+  const fy = 841.89 - 24, fl = X0, fr = 595.28 - 14.17;
+  doc.text('Abrechnung', fl, fy); doc.text('Stand: 08.04.2025', (fl + fr) / 2, fy, { align: 'center' }); doc.text('DAV Sektion Bamberg', fr, fy, { align: 'right' });
+  return doc;
+}
+
+function fileNameFor(g) {
+  const safe = s => (s || '').replace(/[\\/:*?"<>|\s]+/g, '_');
+  let n = (S.fileName || '').trim() || 'Uebungsleiterpauschale_{name}_{von}_{bis}';
+  n = n.replace(/\{name\}/g, safe(S.profile.name)).replace(/\{gruppe\}/g, safe(label(g)))
+       .replace(/\{von\}/g, pdfState.from).replace(/\{bis\}/g, pdfState.to);
+  n = n.replace(/[\\/:*?"<>|]+/g, '_').replace(/\.pdf$/i, '').trim() || 'Uebungsleiterpauschale';
+  return n + '.pdf';
+}
+
+async function makePdf(share) {
+  const g = pdfSel(); if (!g) return;
+  const dates = pdfEntries(g); if (!dates.length) return;
+  let doc;
+  try { doc = buildPdf(g, dates); } catch (e) { return alert(e.message); }
+  const name = fileNameFor(g);
+  const blob = doc.output('blob');
+  if (share) {
+    const file = new File([blob], name, { type: 'application/pdf' });
+    if (!(navigator.canShare && navigator.canShare({ files: [file] }))) return alert('Teilen wird hier nicht unterstützt – bitte „PDF herunterladen“ nutzen.');
+    try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; return alert('Teilen hat nicht geklappt.'); }
+  } else download(blob, name);
+}
+
+render();
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['offen', 'pdf', 'gruppen', 'profil'].includes(h)) { tab = h; render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tab === 'offen') render(); });
+</script>
+</body>
+</html>
